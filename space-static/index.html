@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e1b2e">
+<title>Faceless Style Editor</title>
+<style>
+  :root {
+    --bg: #14121f; --card: #1e1b2e; --line: #34304a; --text: #ece9f6; --muted: #a49fbd;
+    --accent: #8b6cf6; --accent2: #6d4fe0; --warn: #f5b84a; --err: #f06a6a; --ok: #58c98b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px 14px 48px; }
+  h1 { font-size: 1.45rem; margin: 4px 0 2px; }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: .93rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  label { display: block; font-weight: 600; margin: 10px 0 5px; font-size: .95rem; }
+  label:first-child { margin-top: 0; }
+  input[type=text], input[type=password], select, textarea {
+    width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: #151320; color: var(--text); font-size: 16px; }
+  textarea { resize: vertical; min-height: 64px; }
+  .hint { color: var(--muted); font-size: .82rem; margin-top: 4px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row > * { flex: 1 1 auto; }
+  button { appearance: none; border: 0; border-radius: 12px; padding: 13px 16px; font-size: 1rem; font-weight: 600;
+    background: #2c2842; color: var(--text); cursor: pointer; }
+  button.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); width: 100%; font-size: 1.08rem; }
+  button:disabled { opacity: .5; cursor: default; }
+  .pick { display: flex; align-items: center; justify-content: center; min-height: 140px; border: 2px dashed var(--line);
+    border-radius: 12px; color: var(--muted); text-align: center; padding: 12px; cursor: pointer; }
+  .pick img { max-width: 100%; max-height: 320px; border-radius: 8px; }
+  .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; font-size: .92rem; }
+  .check input { width: 22px; height: 22px; flex: none; margin-top: 1px; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg label { margin: 0; font-weight: 500; flex: 1 1 40%; background: #151320; border: 1px solid var(--line);
+    border-radius: 10px; padding: 9px 10px; display: flex; gap: 8px; align-items: center; font-size: .9rem; }
+  #status { min-height: 1.4em; margin: 12px 2px 0; font-size: .95rem; }
+  #status.err { color: var(--err); } #status.warn { color: var(--warn); } #status.ok { color: var(--ok); }
+  .spinner { display: inline-block; width: 15px; height: 15px; border: 2px solid var(--muted); border-top-color: transparent;
+    border-radius: 50%; animation: spin 1s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #resultWrap { display: none; }
+  #canvasBox { position: relative; touch-action: none; }
+  #out { width: 100%; height: auto; border-radius: 10px; display: block; background: #000; }
+  details summary { cursor: pointer; font-weight: 600; }
+  small.foot { color: var(--muted); display: block; margin-top: 18px; font-size: .78rem; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 99px; background: #2c2842; font-size: .78rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎭 Faceless Style Editor</h1>
+  <p class="sub">Kleidung, Szene und Stil ändern. Das Gesicht wird automatisch unkenntlich gemacht und alle Metadaten (EXIF, GPS) werden entfernt.</p>
+
+  <div class="card">
+    <label>1. Foto</label>
+    <div class="pick" id="pick">Tippen, um ein Foto auszuwählen</div>
+    <input type="file" id="file" accept="image/*" hidden>
+    <div class="hint">Das Foto wird auf dem Handy verkleinert, die Metadaten werden entfernt, und das Gesicht wird schon <b>vor</b> dem Senden verpixelt.</div>
+  </div>
+
+  <div class="card">
+    <label for="outfit">2. Kleidung / Kostüm</label>
+    <input type="text" id="outfit" placeholder="z. B. silver elven armor with a long green cape">
+    <label for="scene">Szene / Hintergrund</label>
+    <input type="text" id="scene" placeholder="z. B. ancient castle hall at night, torches">
+    <label for="style">Stil</label>
+    <select id="style"></select>
+    <label for="extra">Weitere Wünsche <span class="pill">optional</span></label>
+    <textarea id="extra" placeholder="z. B. add soft fog, warm candle light"></textarea>
+    <div class="hint">Englische Beschreibungen funktionieren meist am besten.</div>
+  </div>
+
+  <div class="card">
+    <label>3. Gesichtsschutz</label>
+    <div class="seg" id="faceMode">
+      <label><input type="radio" name="fm" value="pixel" checked> Verpixeln</label>
+      <label><input type="radio" name="fm" value="blur"> Weichzeichnen</label>
+      <label><input type="radio" name="fm" value="bar"> Schwarzer Balken</label>
+      <label><input type="radio" name="fm" value="off"> Aus</label>
+    </div>
+    <label class="check" style="margin-top:14px">
+      <input type="checkbox" id="consent">
+      <span>Ich bestätige: Alle abgebildeten Personen sind volljährig, und ich bin die Person auf dem Foto oder habe ihre Zustimmung.</span>
+    </label>
+  </div>
+
+  <button class="primary" id="go">✨ Bild bearbeiten</button>
+  <div id="status"></div>
+
+  <div class="card" id="resultWrap" style="margin-top:14px">
+    <label>Ergebnis</label>
+    <div id="canvasBox"><canvas id="out"></canvas></div>
+    <div class="hint">Gesicht nicht erwischt? <b>Mit dem Finger ein Rechteck ziehen</b>, um weitere Stellen unkenntlich zu machen.</div>
+    <div class="row" style="margin-top:10px">
+      <button id="undo">↶ Rückgängig</button>
+      <button id="save">⬇︎ Speichern</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>Einstellungen (mehr Bearbeitungen pro Tag)</summary>
+      <label for="token" style="margin-top:12px">Hugging Face Token <span class="pill">optional</span></label>
+      <input type="password" id="token" placeholder="hf_..." autocomplete="off">
+      <div class="hint">Ohne Token gibt es nur wenige Bearbeitungen pro Tag. Mit Token (huggingface.co → Settings → Access Tokens, Typ „Read“) nutzt du dein eigenes Kontingent. Der Token bleibt nur auf diesem Gerät gespeichert.</div>
+      <label for="steps">Qualität</label>
+      <select id="steps">
+        <option value="16">Schnell (spart Kontingent)</option>
+        <option value="24" selected>Normal</option>
+        <option value="28">Hoch</option>
+      </select>
+    </details>
+  </div>
+
+  <small class="foot">
+    Die Bildbearbeitung läuft über den öffentlichen Space
+    <a href="https://huggingface.co/spaces/black-forest-labs/FLUX.1-Kontext-Dev" style="color:var(--muted)">FLUX.1 Kontext [dev]</a>
+    von Black Forest Labs, mit dessen Inhaltsprüfung. Explizite Inhalte werden blockiert.
+    Gesichtserkennung, Verpixeln und das Entfernen der Metadaten passieren nur auf deinem Gerät.
+    Die automatische Erkennung findet nicht jedes Gesicht. Prüfe das Ergebnis vor dem Veröffentlichen.
+  </small>
+</main>
+
+<script type="module">
+import { Client, handle_file } from "https://cdn.jsdelivr.net/npm/@gradio/client@2.9.0/dist/browser.js";
+import { FilesetResolver, FaceDetector } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/vision_bundle.mjs";
+
+const UPSTREAM = "black-forest-labs/FLUX.1-Kontext-Dev";
+const MAX_PIXELS = 1024 * 1024;
+
+const STYLES = {
+  "Kein Stil (nur Kleidung & Szene)": "",
+  "Fotorealistisch": "photorealistic, natural lighting, sharp details",
+  "Kino / Film-Look": "cinematic movie still, anamorphic lens, teal and orange color grading, subtle film grain",
+  "Fantasy": "epic high-fantasy art style, painterly details, dramatic magical lighting",
+  "Sci-Fi": "futuristic science-fiction look, sleek high-tech materials, cool blue lighting",
+  "Cyberpunk": "cyberpunk style, rainy neon-lit city, pink and cyan glow",
+  "Videospiel (3D-Render)": "high-end video game 3D render, detailed PBR textures, dramatic rim light",
+  "Film Noir": "black-and-white 1940s film noir, hard shadows, venetian blind light",
+  "Mittelalter / Historisch": "medieval historical setting, candlelight, oil painting look",
+  "Comic": "western comic book illustration, bold ink outlines, halftone shading",
+};
+
+const BLOCKED = [
+  "nackt","nude","naked","nsfw","porn","sex","topless","oben ?ohne","nipple","nippel","genital","penis",
+  "vagina","pussy","cock","boobs","titten","undress","ausziehen","lingerie","dessous","see.?through",
+  "durchsichtig","erotic","erotisch","kinder","kindlich","kleinkind","child","kid","teen","minderjährig",
+  "underage","schulmädchen","schoolgirl","loli","jung aussehend","young.?looking","mädchen","junge\\b","girl","boy",
+];
+const blockedRe = new RegExp("(^|[^\\p{L}])(" + BLOCKED.join("|") + ")", "iu");
+const BLOCK_MSG = "Diese Anfrage ist hier nicht erlaubt. Die App erzeugt nur nicht-explizite Bilder von Erwachsenen.";
+
+const $ = (id) => document.getElementById(id);
+const statusEl = $("status");
+function setStatus(msg, kind = "", busy = false) {
+  statusEl.className = kind;
+  statusEl.innerHTML = (busy ? '<span class="spinner"></span>' : "") + msg;
+}
+
+// --- Stil-Auswahl & gespeicherte Einstellungen ---
+for (const name of Object.keys(STYLES)) {
+  const o = document.createElement("option"); o.textContent = name; $("style").appendChild(o);
+}
+$("style").value = "Kino / Film-Look";
+$("token").value = localStorage.getItem("hf_token") || "";
+$("token").addEventListener("change", () => localStorage.setItem("hf_token", $("token").value.trim()));
+
+// --- Gesichtserkennung (MediaPipe, läuft im Browser) ---
+let detectorPromise = null;
+function getDetector() {
+  if (!detectorPromise) {
+    detectorPromise = (async () => {
+      const fileset = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm");
+      return FaceDetector.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath:
+          "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite" },
+        runningMode: "IMAGE", minDetectionConfidence: 0.4,
+      });
+    })();
+  }
+  return detectorPromise;
+}
+
+// Erkennt Gesichter im ganzen Bild und zusätzlich in vergrößerten Ausschnitten,
+// damit auch kleine Gesichter (Ganzkörperfotos) gefunden werden.
+async function detectFaces(canvas) {
+  const det = await getDetector();
+  const W = canvas.width, H = canvas.height;
+  const boxes = [];
+  const run = (src, ox, oy, scale) => {
+    for (const d of det.detect(src).detections) {
+      const b = d.boundingBox;
+      boxes.push({ x: ox + b.originX / scale, y: oy + b.originY / scale, w: b.width / scale, h: b.height / scale });
+    }
+  };
+  run(canvas, 0, 0, 1);
+  // Überlappende Kacheln in zwei Größen, jeweils hochskaliert
+  for (const grid of [2, 4]) {
+    const tw = W / grid, th = H / grid;
+    const scale = Math.min(4, 512 / Math.max(tw, th));
+    for (let iy = 0; iy < grid * 2 - 1; iy++) for (let ix = 0; ix < grid * 2 - 1; ix++) {
+      const ox = ix * tw / 2, oy = iy * th / 2;
+      const t = document.createElement("canvas");
+      t.width = Math.round(tw * scale); t.height = Math.round(th * scale);
+      t.getContext("2d").drawImage(canvas, ox, oy, tw, th, 0, 0, t.width, t.height);
+      run(t, ox, oy, scale);
+    }
+  }
+  return mergeBoxes(boxes);
+}
+
+function mergeBoxes(boxes) {
+  const out = [];
+  const iou = (a, b) => {
+    const x0 = Math.max(a.x, b.x), y0 = Math.max(a.y, b.y);
+    const x1 = Math.min(a.x + a.w, b.x + b.w), y1 = Math.min(a.y + a.h, b.y + b.h);
+    const inter = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
+    return inter / Math.min(a.w * a.h, b.w * b.h);
+  };
+  for (const b of boxes.sort((a, c) => c.w * c.h - a.w * a.h)) {
+    if (!out.some((o) => iou(o, b) > 0.4)) out.push(b);
+  }
+  return out;
+}
+
+function padBox(b, W, H) {
+  const px = b.w * 0.35, py = b.h * 0.5;
+  const x = Math.max(0, b.x - px), y = Math.max(0, b.y - py);
+  return { x, y, w: Math.min(W, b.x + b.w + px) - x, h: Math.min(H, b.y + b.h + py * 0.8) - y };
+}
+
+function obscure(ctx, r, mode) {
+  const x = Math.round(r.x), y = Math.round(r.y), w = Math.round(r.w), h = Math.round(r.h);
+  if (w < 2 || h < 2 || mode === "off") return;
+  if (mode === "bar") { ctx.fillStyle = "#000"; ctx.fillRect(x, y, w, h); return; }
+  if (mode === "blur") {
+    const t = document.createElement("canvas"); t.width = w; t.height = h;
+    const tc = t.getContext("2d");
+    tc.filter = `blur(${Math.max(12, Math.round(Math.max(w, h) / 6))}px)`;
+    tc.drawImage(ctx.canvas, x, y, w, h, 0, 0, w, h);
+    tc.drawImage(t, 0, 0); // zweimal für stärkere Unschärfe
+    ctx.drawImage(t, x, y);
+    return;
+  }
+  // Verpixeln: auf 8 Blöcke verkleinern und ohne Glättung vergrößern
+  const n = 8, t = document.createElement("canvas");
+  t.width = n; t.height = Math.max(1, Math.round(n * h / w));
+  t.getContext("2d").drawImage(ctx.canvas, x, y, w, h, 0, 0, t.width, t.height);
+  ctx.save(); ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(t, 0, 0, t.width, t.height, x, y, w, h);
+  ctx.restore();
+}
+
+async function anonymize(canvas, mode) {
+  if (mode === "off") return 0;
+  const faces = await detectFaces(canvas);
+  const ctx = canvas.getContext("2d");
+  for (const f of faces) obscure(ctx, padBox(f, canvas.width, canvas.height), mode);
+  return faces.length;
+}
+
+// --- Foto laden: drehen (EXIF), verkleinern, Metadaten verwerfen ---
+let inputCanvas = null;
+$("pick").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
+    const s = Math.min(1, Math.sqrt(MAX_PIXELS / (bmp.width * bmp.height)));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * s / 16) * 16; c.height = Math.round(bmp.height * s / 16) * 16;
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    inputCanvas = c;
+    $("pick").innerHTML = "";
+    const img = new Image(); img.src = c.toDataURL("image/jpeg", 0.85); $("pick").appendChild(img);
+    setStatus("");
+    getDetector().catch(() => {}); // Gesichtserkennung schon vorladen
+  } catch (err) {
+    setStatus("Das Foto konnte nicht geladen werden: " + err.message, "err");
+  }
+});
+
+function buildPrompt() {
+  const outfit = $("outfit").value.trim(), scene = $("scene").value.trim(), extra = $("extra").value.trim();
+  const style = STYLES[$("style").value];
+  const parts = [];
+  if (outfit) parts.push(`Change the person's clothing to: ${outfit}.`);
+  if (scene) parts.push(`Replace the background and setting with: ${scene}.`);
+  if (style) parts.push(`Render the whole image in this style: ${style}.`);
+  if (extra) parts.push(extra);
+  if (!parts.length) return null;
+  parts.push("Keep the person's pose, body shape and proportions unchanged. Keep any pixelated or blurred area over the face exactly as it is. The person is a fully clothed adult.");
+  return parts.join(" ");
+}
+
+const canvasToBlob = (c, type = "image/png", q) => new Promise((res) => c.toBlob(res, type, q));
+const faceMode = () => document.querySelector('input[name="fm"]:checked').value;
+
+// --- Bearbeiten ---
+let client = null, clientToken = null;
+$("go").addEventListener("click", async () => {
+  if (!inputCanvas) return setStatus("Bitte wähle zuerst ein Foto aus.", "err");
+  if (!$("consent").checked) return setStatus("Bitte bestätige zuerst das Kästchen zu Alter und Zustimmung.", "err");
+  const userText = [$("outfit").value, $("scene").value, $("extra").value].join(" ");
+  if (blockedRe.test(userText)) return setStatus(BLOCK_MSG, "err");
+  const prompt = buildPrompt();
+  if (!prompt) return setStatus("Bitte beschreibe Kleidung oder Szene, oder wähle einen Stil.", "err");
+
+  const mode = faceMode();
+  $("go").disabled = true;
+  try {
+    // Gesicht schon vor dem Senden unkenntlich machen
+    const send = document.createElement("canvas");
+    send.width = inputCanvas.width; send.height = inputCanvas.height;
+    send.getContext("2d").drawImage(inputCanvas, 0, 0);
+    if (mode !== "off") {
+      setStatus("Gesicht wird vor dem Senden verpixelt…", "", true);
+      await anonymize(send, mode === "off" ? "off" : "pixel");
+    }
+    const blob = await canvasToBlob(send, "image/jpeg", 0.92);
+
+    setStatus("Verbinde mit dem Bild-Server…", "", true);
+    const token = $("token").value.trim();
+    if (!client || clientToken !== token) {
+      client = await Client.connect(UPSTREAM, token.startsWith("hf_") ? { token } : {});
+      clientToken = token;
+    }
+    setStatus("Bild wird bearbeitet… (meist 20–60 Sekunden, bei Andrang länger)", "", true);
+    const res = await client.predict("/infer", {
+      input_image: handle_file(blob),
+      prompt,
+      seed: 0,
+      randomize_seed: true,
+      guidance_scale: 2.5,
+      steps: Number($("steps").value),
+    });
+    const url = res.data[0]?.url;
+    if (!url) throw new Error("Keine Antwort vom Server.");
+
+    setStatus("Gesicht wird erkannt und unkenntlich gemacht…", "", true);
+    const img = await loadImage(url);
+    const out = $("out");
+    out.width = img.naturalWidth; out.height = img.naturalHeight;
+    out.getContext("2d").drawImage(img, 0, 0);
+    const n = await anonymize(out, mode);
+    history = [];
+    $("resultWrap").style.display = "block";
+    $("resultWrap").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (mode === "off") setStatus("Fertig. Der Gesichtsschutz ist ausgeschaltet.", "warn");
+    else if (n === 0) setStatus("⚠️ Fertig, aber <b>kein Gesicht erkannt</b>. Ziehe bei Bedarf selbst ein Rechteck darüber.", "warn");
+    else setStatus(`✅ Fertig. ${n} Gesicht(er) unkenntlich gemacht, Metadaten entfernt.`, "ok");
+  } catch (err) {
+    setStatus(explain(err), "err");
+  } finally {
+    $("go").disabled = false;
+  }
+});
+
+function explain(err) {
+  const m = String(err?.message || err);
+  if (/quota|runs limit|exceeded/i.test(m))
+    return "Das kostenlose Tageskontingent ist aufgebraucht. Trage unter „Einstellungen“ deinen Hugging Face Token ein oder versuche es später erneut.";
+  if (/moderat|flagged|not allowed|safety|NSFW/i.test(m))
+    return "Der Server hat die Anfrage als unzulässig blockiert. " + BLOCK_MSG;
+  if (/sleep|building|paused|not found|connect/i.test(m))
+    return "Der Bild-Server ist gerade nicht erreichbar. Bitte später erneut versuchen. (" + m + ")";
+  return "Fehler: " + m;
+}
+
+function loadImage(url) {
+  return new Promise(async (res, rej) => {
+    try {
+      const blob = await (await fetch(url)).blob();
+      const img = new Image();
+      img.onload = () => res(img); img.onerror = () => rej(new Error("Ergebnis konnte nicht geladen werden."));
+      img.src = URL.createObjectURL(blob);
+    } catch (e) { rej(e); }
+  });
+}
+
+// --- Manuell weitere Bereiche unkenntlich machen (Rechteck ziehen) ---
+let history = [], drag = null;
+const out = $("out");
+const toCanvasXY = (e) => {
+  const r = out.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * out.width / r.width, y: (e.clientY - r.top) * out.height / r.height };
+};
+out.addEventListener("pointerdown", (e) => {
+  drag = { start: toCanvasXY(e), snap: out.getContext("2d").getImageData(0, 0, out.width, out.height) };
+  out.setPointerCapture(e.pointerId);
+});
+out.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const p = toCanvasXY(e), ctx = out.getContext("2d");
+  ctx.putImageData(drag.snap, 0, 0);
+  ctx.strokeStyle = "#8b6cf6"; ctx.lineWidth = Math.max(2, out.width / 200);
+  ctx.strokeRect(drag.start.x, drag.start.y, p.x - drag.start.x, p.y - drag.start.y);
+});
+out.addEventListener("pointerup", (e) => {
+  if (!drag) return;
+  const p = toCanvasXY(e), ctx = out.getContext("2d");
+  ctx.putImageData(drag.snap, 0, 0);
+  const r = { x: Math.min(p.x, drag.start.x), y: Math.min(p.y, drag.start.y),
+              w: Math.abs(p.x - drag.start.x), h: Math.abs(p.y - drag.start.y) };
+  if (r.w > 8 && r.h > 8) {
+    history.push(drag.snap);
+    const m = faceMode();
+    obscure(ctx, r, m === "off" ? "pixel" : m);
+  }
+  drag = null;
+});
+$("undo").addEventListener("click", () => {
+  const s = history.pop();
+  if (s) out.getContext("2d").putImageData(s, 0, 0);
+});
+
+window.__fse = { anonymize, detectFaces }; // für Tests
+
+// --- Speichern (PNG ohne Metadaten) ---
+$("save").addEventListener("click", async () => {
+  const blob = await canvasToBlob(out, "image/png");
+  const name = `faceless_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.png`;
+  const file = new File([blob], name, { type: "image/png" });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+</script>
+</body>
+</html>

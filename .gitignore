@@ -1,0 +1,12 @@
+# Build-Ausgaben
+android-app/build/
+*.apk
+*.idsig
+__pycache__/
+*.pyc
+
+# Schlüssel und Geheimnisse
+*.keystore
+*.jks
+.env
+.faceless_token
